@@ -41,6 +41,19 @@ pub fn HiaeX(comptime degree: u7) type {
             return out;
         }
 
+        /// Rotates each 128-bit block of the vector, read as a little-endian integer,
+        /// left by 40 bits: output byte i of a block is input byte (i - 5) mod 16.
+        inline fn rotl40(b: AesBlockX) AesBlockX {
+            const mask = comptime mask: {
+                var m: [blockx_length]i32 = undefined;
+                for (&m, 0..) |*x, i| x.* = @intCast(i / 16 * 16 + (i % 16 + 11) % 16);
+                break :mask m;
+            };
+            const v: @Vector(blockx_length, u8) = b.toBytes();
+            const r: [blockx_length]u8 = @shuffle(u8, v, undefined, mask);
+            return AesBlockX.fromBytes(&r);
+        }
+
         inline fn rol(self: *Self) void {
             const s = &self.s;
             const t = s[0];
@@ -59,7 +72,7 @@ pub fn HiaeX(comptime degree: u7) type {
         inline fn updateEnc(self: *Self, comptime i: u4, m: AesBlockX) AesBlockX {
             const s = &self.s;
             const t = aesround(s[0 +% i].xorBlocks(s[1 +% i]), m);
-            const c = t.xorBlocks(s[9 +% i]);
+            const c = t.xorBlocks(rotl40(s[9 +% i]));
             s[0 +% i] = aesround(s[13 +% i], t);
             s[3 +% i] = s[3 +% i].xorBlocks(m);
             s[13 +% i] = s[13 +% i].xorBlocks(m);
@@ -68,7 +81,7 @@ pub fn HiaeX(comptime degree: u7) type {
 
         inline fn updateDec(self: *Self, comptime i: u4, c: AesBlockX) AesBlockX {
             const s = &self.s;
-            const t = c.xorBlocks(s[9 +% i]);
+            const t = c.xorBlocks(rotl40(s[9 +% i]));
             const m = aesround(s[0 +% i].xorBlocks(s[1 +% i]), t);
             s[0 +% i] = aesround(s[13 +% i], t);
             s[3 +% i] = s[3 +% i].xorBlocks(m);
@@ -138,7 +151,7 @@ pub fn HiaeX(comptime degree: u7) type {
             const s = &self.s;
             var c_padded: [blockx_length]u8 = @splat(0);
             @memcpy(c_padded[0..ci.len], ci);
-            const ks = aesround(s[0].xorBlocks(s[1]), AesBlockX.fromBytes(&c_padded)).xorBlocks(s[9]);
+            const ks = aesround(s[0].xorBlocks(s[1]), AesBlockX.fromBytes(&c_padded)).xorBlocks(rotl40(s[9]));
             const ks_bytes = ks.toBytes();
             @memcpy(c_padded[ci.len..], ks_bytes[ci.len..]);
             const c = AesBlockX.fromBytes(&c_padded);

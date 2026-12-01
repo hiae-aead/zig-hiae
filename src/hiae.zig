@@ -27,6 +27,12 @@ inline fn aesround(in: AesBlock, rk: AesBlock) AesBlock {
     return in.encrypt(rk);
 }
 
+inline fn rotl40(b: AesBlock) AesBlock {
+    const v: @Vector(16, u8) = b.toBytes();
+    const r: [16]u8 = @shuffle(u8, v, undefined, [16]i32{ 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });
+    return AesBlock.fromBytes(&r);
+}
+
 inline fn rol(self: *Self) void {
     const s = &self.s;
     const t = s[0];
@@ -45,7 +51,7 @@ inline fn update(self: *Self, comptime i: u4, a: AesBlock) void {
 inline fn updateEnc(self: *Self, comptime i: u4, m: AesBlock) AesBlock {
     const s = &self.s;
     const t = aesround(s[0 +% i].xorBlocks(s[1 +% i]), m);
-    const c = t.xorBlocks(s[9 +% i]);
+    const c = t.xorBlocks(rotl40(s[9 +% i]));
     s[0 +% i] = aesround(s[13 +% i], t);
     s[3 +% i] = s[3 +% i].xorBlocks(m);
     s[13 +% i] = s[13 +% i].xorBlocks(m);
@@ -54,7 +60,7 @@ inline fn updateEnc(self: *Self, comptime i: u4, m: AesBlock) AesBlock {
 
 inline fn updateDec(self: *Self, comptime i: u4, c: AesBlock) AesBlock {
     const s = &self.s;
-    const t = c.xorBlocks(s[9 +% i]);
+    const t = c.xorBlocks(rotl40(s[9 +% i]));
     const m = aesround(s[0 +% i].xorBlocks(s[1 +% i]), t);
     s[0 +% i] = aesround(s[13 +% i], t);
     s[3 +% i] = s[3 +% i].xorBlocks(m);
@@ -124,7 +130,7 @@ fn decPartial(self: *Self, mi: []u8, ci: []const u8) void {
     const s = &self.s;
     var c_padded: [block_length]u8 = @splat(0);
     @memcpy(c_padded[0..ci.len], ci);
-    const ks = aesround(s[0].xorBlocks(s[1]), AesBlock.fromBytes(&c_padded)).xorBlocks(s[9]);
+    const ks = aesround(s[0].xorBlocks(s[1]), AesBlock.fromBytes(&c_padded)).xorBlocks(rotl40(s[9]));
     const ks_bytes = ks.toBytes();
     @memcpy(c_padded[ci.len..], ks_bytes[ci.len..]);
     const c = AesBlock.fromBytes(&c_padded);
